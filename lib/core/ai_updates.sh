@@ -46,12 +46,11 @@ ai_update_error() {
 
 ai_update_native() {
     local label="$1" binary="$2" action="$3" version
-    shift 3
     if ${DRY_RUN:-false}; then
         log STEP "[DRY-RUN] AI Updates: $label ($action)"
         return 0
     fi
-    if ai_update_attempt "$binary" "$action" "$@"; then
+    if ai_update_attempt "$binary" "$action" "${@:4}"; then
         version=$(timeout 30 "$binary" --version </dev/null 2>/dev/null) || version=""
         if [ -n "$version" ]; then
             report_add SUCCESS "AI Updates: $label updater completed; executable verified"
