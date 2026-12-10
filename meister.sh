@@ -4702,15 +4702,135 @@ benchmark_compare() {
     fi
 }
 
+# Published memory bandwidth of the chips Apple currently sells.
+# Percentages are this number divided by the bandwidth of the Mac running the command.
+benchmark_bandwidth_for_chip() {
+    local chip="$1" gpu="${2:-0}"
+    case "$chip" in
+        *"M5 Ultra"*) printf '%s' 1200 ;;
+        *"M5 Max"*)
+            if [ "$gpu" -ge 40 ] 2>/dev/null; then printf '%s' 614
+            else printf '%s' 460
+            fi ;;
+        *"M5 Pro"*) printf '%s' 307 ;;
+        *"M6"*)
+            # 16 GB is 153 GB/s. 24 GB and 32 GB are 170 GB/s.
+            local m6ram=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
+            if [ "$m6ram" -ge 24 ] 2>/dev/null; then printf '%s' 170
+            else printf '%s' 153
+            fi ;;
+        *"M5"*) printf '%s' 153 ;;
+        *"A18"*) printf '%s' 60 ;;
+        *) printf '%s' 0 ;;
+    esac
+}
+
+benchmark_pct_of() {
+    local part="$1" whole="$2"
+    if ! [ "$whole" -gt 0 ] 2>/dev/null; then
+        printf '%s' "—"
+        return
+    fi
+    awk -v p="$part" -v w="$whole" 'BEGIN { printf "%.1f", (p / w) * 100 }' | tr '.' ','
+}
+
+# printf counts bytes. "—" is three bytes and one column, so the old widths drifted.
+benchmark_cols() {
+    local bytes cont
+    bytes=$(printf '%s' "$1" | LC_ALL=C wc -c | tr -d '[:space:]')
+    cont=$(printf '%s' "$1" | LC_ALL=C tr -cd '\200-\277' | LC_ALL=C wc -c | tr -d '[:space:]')
+    printf '%s' "$(( ${bytes:-0} - ${cont:-0} ))"
+}
+
+benchmark_pad() {
+    local text="$1" width="$2" align="$3" n gap
+    n=$(benchmark_cols "$text")
+    if [ "$n" -ge "$width" ]; then
+        printf '%s' "$text"
+        return
+    fi
+    gap=$((width - n))
+    if [ "$align" = right ]; then
+        printf '%*s%s' "$gap" '' "$text"
+    else
+        printf '%s%*s' "$text" "$gap" ''
+    fi
+}
+
+benchmark_row() {
+    printf '  %s  %s  %s  %s  %s  %s  %s\n' \
+        "$(benchmark_pad "$1" 16 left)" \
+        "$(benchmark_pad "$2" 8 left)" \
+        "$(benchmark_pad "$3" 3 right)" \
+        "$(benchmark_pad "$4" 3 right)" \
+        "$(benchmark_pad "$5" 6 right)" \
+        "$(benchmark_pad "$6" 6 right)" \
+        "$(benchmark_pad "$7" 12 right)"
+}
+
+benchmark_comparison_table() {
+    local chip cpu_n gpu mine mem_gb disk_label blocks pct
+    chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^Apple //')
+    cpu_n=$(sysctl -n hw.physicalcpu 2>/dev/null || echo 0)
+    cpu_n=${cpu_n:-0}
+    gpu=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Total Number of Cores/ {print $2; exit}')
+    gpu=${gpu:-0}
+    mine=$(benchmark_bandwidth_for_chip "$chip" "$gpu")
+    mem_gb=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
+    blocks=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2 {print $2}')
+    disk_label=$(awk -v kb="${blocks:-0}" 'BEGIN {
+        if (kb <= 0) { printf "—"; exit }
+        gb = kb / 1000 / 1000
+        if (gb >= 1000) printf "%.0f TB", (gb / 1000) + 0.05
+        else printf "%.0f GB", gb + 0.5
+    }')
+
+    echo ""
+    if [ "$mine" -gt 0 ] 2>/dev/null; then
+        echo "  Vergleich mit den aktuellen Macs. 100 % = ${mine} GB/s auf diesem Mac."
+    else
+        echo "  Vergleich mit den aktuellen Macs. Bandbreite dieses Macs ist unbekannt."
+    fi
+    echo ""
+    benchmark_row "Modell" "Chip" "CPU" "GPU" "RAM" "SSD" "Anteil"
+    while IFS='|' read -r model row_chip cpu row_gpu ram ssd gbps; do
+        [ -z "$model" ] && continue
+        pct="$(benchmark_pct_of "$gbps" "$mine") %"
+        benchmark_row "$model" "$row_chip" "$cpu" "$row_gpu" "$ram" "$ssd" "$pct"
+    done <<'ROWS'
+MacBook Neo 13"|A18 Pro|6|5|8 GB|512 GB|60
+MacBook Air 13"|M5|10|10|32 GB|4 TB|153
+MacBook Air 15"|M5|10|10|32 GB|4 TB|153
+Mac mini|M6|12|12|32 GB|2 TB|170
+Mac mini|M5 Pro|18|20|64 GB|4 TB|307
+iMac 24"|M6|12|12|32 GB|2 TB|170
+MacBook Pro 14"|M6|12|12|32 GB|4 TB|170
+MacBook Pro 14"|M5 Max|18|40|128 GB|4 TB|614
+MacBook Pro 16"|M5 Max|18|40|128 GB|4 TB|614
+Mac Studio|M5 Max|18|40|128 GB|4 TB|614
+Mac Studio|M5 Ultra|36|80|256 GB|4 TB|1200
+ROWS
+    pct="$(benchmark_pct_of "$mine" "$mine") %"
+    [ "$cpu_n" -gt 0 ] 2>/dev/null || cpu_n="—"
+    benchmark_row "Dieser Mac" "${chip:-—}" "$cpu_n" "$gpu" "${mem_gb} GB" "$disk_label" "$pct"
+    echo ""
+    echo "  Gut ausgestattet, RAM ist das Maximum dieser Konfiguration. 128 GB nur mit M5 Max, 40 GPU-Kerne."
+    echo "  Anteil ist die von Apple genannte Speicherbandbreite, kein zweiter Benchmark."
+    echo ""
+}
+
 module_benchmark() {
-    if ! benchmark_should_run; then
+    local force=0
+    [ "${1:-}" = "--force" ] && force=1
+    if [ "$force" -eq 0 ] && ! benchmark_should_run; then
         log INFO "Benchmark: Already ran today - skipping"
         log STEP "   Next Benchmark in ~$((BENCHMARK_INTERVAL - ($(date +%s) - $(cat "$BENCHMARK_DIR/last_run" 2>/dev/null || echo 0)))) seconds"
         report_add SUCCESS "Benchmark: skip (already today)"
+        benchmark_comparison_table
         return
     fi
 
-    ensure_tool "jq" "jq" || { log WARN "jq not available, skipping benchmark"; return; }
+    ensure_tool "jq" "jq" || { log WARN "jq not available, skipping benchmark"; benchmark_comparison_table; return; }
     command_exists gdate || ensure_tool "gdate" "coreutils" 2>/dev/null
     log INFO "System-Benchmark & Security-Audit..."
     local ts=$(date +'%Y-%m-%d %H:%M:%S')
@@ -4757,13 +4877,13 @@ module_benchmark() {
     log STEP "   FileVault: $fv | Firewall: $fw | Gatekeeper: $gk | SIP: $sip_status"
     log STEP "   XProtect: $xp"
 
-    # Security Self-Healing: auto-fixen was possible
-    if [ "$fw" = "OFF" ] && ! $DRY_RUN; then
+    # Security Self-Healing stays on the daily run. An explicit benchmark does not change the system.
+    if [ "$force" -eq 0 ] && [ "$fw" = "OFF" ] && ! $DRY_RUN; then
         sudo -n /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on 2>/dev/null && \
             { log FIX "   Firewall enabled"; report_add FIX "Firewall enabled"; fw="ON"; } || \
             log INFO "   Firewall disabled (sudo needed)"
     fi
-    if [ "$gk" = "OFF" ] && ! $DRY_RUN; then
+    if [ "$force" -eq 0 ] && [ "$gk" = "OFF" ] && ! $DRY_RUN; then
         sudo -n spctl --master-enable 2>/dev/null && \
             { log FIX "   Gatekeeper enabled"; report_add FIX "Gatekeeper reenabled"; gk="ON"; } || \
             log INFO "   Gatekeeper disabled (sudo needed)"
@@ -4814,6 +4934,7 @@ module_benchmark() {
     [ "$gk" = "ON" ] && sec_ok=$((sec_ok + 1))
     [ "$sip_status" = "ON" ] && sec_ok=$((sec_ok + 1))
     report_add SUCCESS "Security: ${sec_ok}/4 (FV:$fv FW:$fw GK:$gk SIP:$sip_status)"
+    benchmark_comparison_table
 }
 
 #############################
@@ -6957,6 +7078,12 @@ if [ "${1:-}" = "ntop" ]; then
 
         printf '\n\033[2m  Refresh: %ss  Ctrl+C to exit\033[0m\n' "$INTERVAL"
     done
+fi
+
+# ── Benchmark (meister benchmark) ──
+if [ "${1:-}" = "benchmark" ]; then
+    module_benchmark --force
+    exit 0
 fi
 
 # ── Disk Analyzer (meister disk) ──
@@ -10279,6 +10406,7 @@ TOOLS:
   meister today        Morning briefing (score, AI, disk, brew, top warns)
   meister doctor       Read-only system checklist (security, brew, TM, AI)
   meister doctor --json  Same signals as machine-readable JSON
+  meister benchmark    CPU, Platte, RAM, Netz. Vergleich mit dem letzten Lauf
   meister twins-bench [--json] [--quick]  Benchmark meister vs meister
   meister suggest <x>  AI fix suggestion only — never executes
   meister privacy      Privacy grants / persistence quick audit
