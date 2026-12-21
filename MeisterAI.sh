@@ -6,7 +6,7 @@
 # GUI-Execution-Contract: 1
 #
 # MeisterAI - macOS Maintenance, Update & Self-Healing (Apple Intelligence)
-# Version: 6.51
+# Version: 6.52
 # NEW in v6.32 — Homebrew shared by every admin user:
 #  - module_homebrew shares the prefix before brew update: group admin,
 #    setgid, inherited ACL, git safe.directory for /usr/bin/git and
@@ -428,6 +428,8 @@ if _meister_lib_ok "${MEISTER_LIB_DIR:-}"; then
     [ -f "$MEISTER_LIB_DIR/core/learned_fixes.sh" ] && . "$MEISTER_LIB_DIR/core/learned_fixes.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/brew_upgrade.sh" ] && . "$MEISTER_LIB_DIR/core/brew_upgrade.sh"
+    # shellcheck source=/dev/null
+    [ -f "$MEISTER_LIB_DIR/core/mas_upgrade.sh" ] && . "$MEISTER_LIB_DIR/core/mas_upgrade.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/homebrew_share.sh" ] && . "$MEISTER_LIB_DIR/core/homebrew_share.sh"
     # shellcheck source=/dev/null
@@ -2427,12 +2429,16 @@ module_mas() {
         echo "$outdated" | while IFS= read -r line; do
             log STEP "     - $line"
         done
-        log INFO "   Installiere Updates..."
-        run_verbose mas upgrade
-        if [ $? -eq 0 ]; then
+        if ! mas_upgrade_allowed; then
+            log WARN "   mas upgrade skipped: needs sudo, no cached credentials and no TTY"
+            report_add WARN "$count App Store updates pending (run MeisterAI interactively)"
+            return 0
+        fi
+        log INFO "   Installiere Updates (timeout ${MAS_UPGRADE_TIMEOUT_SEC:-900}s)..."
+        if run_verbose mas_upgrade_bounded; then
             report_add FIX "Updated $count App Store Apps"
         else
-            report_add ERROR "MAS Upgrade failed"
+            report_add ERROR "MAS Upgrade failed or timed out"
         fi
     fi
 }
