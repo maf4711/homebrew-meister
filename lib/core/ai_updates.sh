@@ -50,7 +50,7 @@ ai_update_native() {
         log STEP "[DRY-RUN] AI Updates: $label ($action)"
         return 0
     fi
-    if ai_update_attempt "$binary" "$action"; then
+    if ai_update_attempt "$binary" "$action" "${@:4}"; then
         version=$(timeout 30 "$binary" --version </dev/null 2>/dev/null) || version=""
         if [ -n "$version" ]; then
             report_add SUCCESS "AI Updates: $label updater completed; executable verified"
@@ -472,6 +472,7 @@ module_ai_updates() {
         name="${candidate##*/}"
         case "$name" in
             opencode) ai_update_native "$name" "$candidate" upgrade || failed=1 ;;
+            grok) ai_update_native "$name" "$candidate" update --channel alpha || failed=1 ;;
             *) ai_update_native "$name" "$candidate" update || failed=1 ;;
         esac
     done
