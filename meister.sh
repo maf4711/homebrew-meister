@@ -6,7 +6,7 @@
 # GUI-Execution-Contract: 1
 #
 # Meister - macOS Maintenance, Update & Self-Healing (Apple Intelligence)
-# Version: 6.44
+# Version: 6.52
 # NEW in v6.32 — Homebrew shared by every admin user:
 #  - module_homebrew shares the prefix before brew update: group admin,
 #    setgid, inherited ACL, git safe.directory for /usr/bin/git and
@@ -423,11 +423,15 @@ if _meister_lib_ok "${MEISTER_LIB_DIR:-}"; then
         meister_configure_timeout
     fi
     # shellcheck source=/dev/null
+    [ -f "$MEISTER_LIB_DIR/core/process_swarm.sh" ] && . "$MEISTER_LIB_DIR/core/process_swarm.sh"
+    # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/learned_fixes.sh" ] && . "$MEISTER_LIB_DIR/core/learned_fixes.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/brew_upgrade.sh" ] && . "$MEISTER_LIB_DIR/core/brew_upgrade.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/run_end_heal.sh" ] && . "$MEISTER_LIB_DIR/core/run_end_heal.sh"
+    # shellcheck source=/dev/null
+    [ -f "$MEISTER_LIB_DIR/core/mas_upgrade.sh" ] && . "$MEISTER_LIB_DIR/core/mas_upgrade.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/homebrew_share.sh" ] && . "$MEISTER_LIB_DIR/core/homebrew_share.sh"
     # shellcheck source=/dev/null
@@ -443,6 +447,8 @@ if _meister_lib_ok "${MEISTER_LIB_DIR:-}"; then
     [ -f "$MEISTER_LIB_DIR/commands/extras.sh" ] && . "$MEISTER_LIB_DIR/commands/extras.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/commands/purge.sh" ] && . "$MEISTER_LIB_DIR/commands/purge.sh"
+    # shellcheck source=/dev/null
+    [ -f "$MEISTER_LIB_DIR/commands/sysdata.sh" ] && . "$MEISTER_LIB_DIR/commands/sysdata.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/commands/bloatware.sh" ] && . "$MEISTER_LIB_DIR/commands/bloatware.sh"
     MEISTER_LIB_LOADED=true
@@ -525,6 +531,7 @@ CLEAN_FONT_CACHE=true         # Font cache + QuickLook cache
 # Fix #93: macOS Performance-Optimization (via ~/.meister/config steuerbar)
 PERF_SPOTLIGHT_EXCLUDE=true    # Exclude dev directories from Spotlight
 PERF_DISABLE_AGENTS=true       # Disable unnecessary user LaunchAgents
+PROCESS_SWARM_WARN_COUNT=20    # WARN when a command runs this many times (report-only)
 
 # Spotlight Fix (automatic on every run)
 SPOTLIGHT_FIX_ENABLED=true         # Spotlight diagnosis and repair
@@ -540,9 +547,11 @@ ICLOUD_RESTART_BIRD=true           # bird-Daemon neustartingn at Problemen
 ICLOUD_ORPHAN_CONTAINERS_WARN=true # Report orphaned CloudKit containers
 
 # Docs Order check v5.21 (automatic on every run if root exists)
+TM_MONITOR_ENABLED=true           # false: ignore Time Machine in every automatic profile/report
 DOCS_ORDER_ENABLED=true            # Order check for DOCS_ORDER_ROOT
 DOCS_ORDER_ROOT="$HOME/Documents"  # Directory to check
 DOCS_ORDER_KNOWN=""                # Extra allowed top-level entries ("|"-separated), on top of learned baseline
+DOCS_ORDER_AUTO_ACCEPT=true        # Autoheal: report new root entries once by name, then accept them (backup kept)
 DOCS_ORDER_GHOST_CLEAN=true        # Remove EMPTY "X 2"/"X 3" ghost folders at root
 DOCS_ORDER_DATALESS_SCAN=false     # heavy — --deep
 DOCS_ORDER_DATALESS_WARN_GB=5      # WARN when more than X GB exist only in iCloud
@@ -594,8 +603,8 @@ AUTO_PERIODIC_INTERVAL_DAYS=7          # Run periodic scripts if last run > X da
 MEISTER_CONFIG="$MEISTER_DIR/config"
 if [ -f "$MEISTER_CONFIG" ]; then
     # Allowed config keys by type
-    _BOOL_KEYS=" AUTOFIX_ON_RUN AUTOFIX_OLD_BOTTLES AUTOFIX_ORPHAN_LAUNCHD AUTOFIX_GIT_PUSH AUTOFIX_FIREWALL UNIVERSAL_UPDATES CLEAN_PKG_CACHES CLEAN_DEV_CACHES CLEAN_PARALLELS_LOGS CLEAN_FONT_CACHE CLEAN_DOCKER PERF_SPOTLIGHT_EXCLUDE PERF_DISABLE_AGENTS SPOTLIGHT_FIX_ENABLED SPOTLIGHT_REINDEX_ON_ERROR ICLOUD_FIX_ENABLED ICLOUD_GHOST_DIRS_CLEAN ICLOUD_STUBS_SCAN ICLOUD_STUBS_DELETE ICLOUD_RESTART_BIRD ICLOUD_ORPHAN_CONTAINERS_WARN SELFHEAL_APPSTORE_OPEN SELFHEAL_FDA_OPEN SELFHEAL_ORPHAN_PREFS SELFHEAL_ICLOUD_CONTAINERS SELFHEAL_GIT_AUTOCOMMIT SELFHEAL_PERF_AUTO SECURITY_PERSISTENCE_AUDIT SECURITY_TCC_AUDIT AUTO_DETECT GIT_AUTO_PUSH DOCS_ORDER_ENABLED DOCS_ORDER_GHOST_CLEAN DOCS_ORDER_DATALESS_SCAN UNIVERSAL_UPDATES UPDATE_GCLOUD UPDATE_CONDA AI_TRACE AI_HEAL_EXECUTE TOUCHID_SUDO BREW_CASK_GREEDY RUN_END_HEAL "
-    _NUM_KEYS=" BREW_UPDATE_MAX_AGE_SEC BREW_UPDATE_TIMEOUT_SEC BREW_UPGRADE_TIMEOUT_SEC BREW_CASK_TIMEOUT_SEC BREW_PKG_TIMEOUT_SEC FIND_TIMEOUT_SEC DISK_USAGE_THRESHOLD LARGE_FILE_SIZE_MB SPOTLIGHT_MDS_CPU_THRESHOLD AUTO_XCODE_THRESHOLD_MB AUTO_TRASH_THRESHOLD_ITEMS AUTO_TRASH_THRESHOLD_MB AUTO_CACHE_THRESHOLD_MB AUTO_PERIODIC_INTERVAL_DAYS GIT_REPO_MAXDEPTH DOCS_ORDER_DATALESS_WARN_GB RUN_END_HEAL_MAX_SEC RUN_END_HEAL_MAX_ATTEMPTS "
+    _BOOL_KEYS=" TM_MONITOR_ENABLED AUTOFIX_ON_RUN AUTOFIX_OLD_BOTTLES AUTOFIX_ORPHAN_LAUNCHD AUTOFIX_GIT_PUSH AUTOFIX_FIREWALL UNIVERSAL_UPDATES CLEAN_PKG_CACHES CLEAN_DEV_CACHES CLEAN_PARALLELS_LOGS CLEAN_FONT_CACHE CLEAN_DOCKER PERF_SPOTLIGHT_EXCLUDE PERF_DISABLE_AGENTS SPOTLIGHT_FIX_ENABLED SPOTLIGHT_REINDEX_ON_ERROR ICLOUD_FIX_ENABLED ICLOUD_GHOST_DIRS_CLEAN ICLOUD_STUBS_SCAN ICLOUD_STUBS_DELETE ICLOUD_RESTART_BIRD ICLOUD_ORPHAN_CONTAINERS_WARN SELFHEAL_APPSTORE_OPEN SELFHEAL_FDA_OPEN SELFHEAL_ORPHAN_PREFS SELFHEAL_ICLOUD_CONTAINERS SELFHEAL_GIT_AUTOCOMMIT SELFHEAL_PERF_AUTO SECURITY_PERSISTENCE_AUDIT SECURITY_TCC_AUDIT AUTO_DETECT GIT_AUTO_PUSH DOCS_ORDER_ENABLED DOCS_ORDER_GHOST_CLEAN DOCS_ORDER_DATALESS_SCAN UNIVERSAL_UPDATES UPDATE_GCLOUD UPDATE_CONDA AI_TRACE AI_HEAL_EXECUTE TOUCHID_SUDO BREW_CASK_GREEDY RUN_END_HEAL "
+    _NUM_KEYS=" BREW_UPDATE_MAX_AGE_SEC BREW_UPDATE_TIMEOUT_SEC BREW_UPGRADE_TIMEOUT_SEC BREW_CASK_TIMEOUT_SEC BREW_PKG_TIMEOUT_SEC FIND_TIMEOUT_SEC DISK_USAGE_THRESHOLD LARGE_FILE_SIZE_MB SPOTLIGHT_MDS_CPU_THRESHOLD AUTO_XCODE_THRESHOLD_MB AUTO_TRASH_THRESHOLD_ITEMS AUTO_TRASH_THRESHOLD_MB AUTO_CACHE_THRESHOLD_MB AUTO_PERIODIC_INTERVAL_DAYS GIT_REPO_MAXDEPTH DOCS_ORDER_DATALESS_WARN_GB PROCESS_SWARM_WARN_COUNT RUN_END_HEAL_MAX_SEC RUN_END_HEAL_MAX_ATTEMPTS "
     _STR_KEYS=" FM_HEAL_MODEL FM_DIAGNOSE_MODEL RUN_PROFILE NET_CHECK_HOSTS PERF_DISABLE_AGENT_PATTERNS GIT_REPO_SEARCH_PATHS LAUNCHAGENT_SCHEDULE DOCS_ORDER_ROOT DOCS_ORDER_KNOWN FLEET_HOSTS BREW_CASK_SKIP "
 
     while IFS='=' read -r key value; do
@@ -775,6 +784,10 @@ module_timer_stop() {
 
 report_add() {
     local type="$1"; local msg="$2"
+    # Time Machine opt-out (user, 2026-11-15): no Time Machine finding at all.
+    if [ "${TM_MONITOR_ENABLED:-true}" != true ]; then
+        case "$msg" in *"Time Machine"*) return 0 ;; esac
+    fi
     # Dry-run honesty: never claim a real FIX; park in WOULD_FIX instead.
     if $DRY_RUN && [ "$type" = "FIX" ]; then
         type="WOULD"
@@ -2370,12 +2383,16 @@ module_mas() {
         echo "$outdated" | while IFS= read -r line; do
             log STEP "     - $line"
         done
-        log INFO "   Installiere Updates..."
-        run_verbose mas upgrade
-        if [ $? -eq 0 ]; then
+        if ! mas_upgrade_allowed; then
+            log WARN "   mas upgrade skipped: needs sudo, no cached credentials and no TTY"
+            report_add WARN "$count App Store updates pending (run meister interactively)"
+            return 0
+        fi
+        log INFO "   Installiere Updates (timeout ${MAS_UPGRADE_TIMEOUT_SEC:-900}s)..."
+        if run_verbose mas_upgrade_bounded; then
             report_add FIX "Updated $count App Store Apps"
         else
-            report_add ERROR "MAS Upgrade failed"
+            report_add ERROR "MAS Upgrade failed or timed out"
         fi
     fi
 }
@@ -3318,22 +3335,10 @@ module_cleanup() {
     if $CLEAN_CACHES; then
         local cache_size=$(du -sh "$HOME/Library/Caches" 2>/dev/null | awk '{print $1}')
         log INFO "   Cleaning User Caches ($cache_size total; keeping Homebrew downloads)..."
-        if cleanup_cache_root "$HOME/Library/Caches"; then
-            report_add FIX "Cleaned User Caches (Homebrew downloads preserved)"
-        else
-            report_add WARN "User cache cleanup incomplete; Homebrew downloads preserved"
-        fi
+        cleanup_cache_report "$HOME/Library/Caches" "" User
         if $NEEDS_SUDO; then
-            log INFO "   Deleting System Caches (sudo)..."
-            local cache_failed=false cache_root
-            for cache_root in /Library/Caches /System/Library/Caches /private/var/tmp; do
-                cleanup_cache_root "$cache_root" sudo || cache_failed=true
-            done
-            if $cache_failed; then
-                report_add WARN "System cache cleanup incomplete; Homebrew downloads preserved"
-            else
-                report_add FIX "Cleaned System Caches"
-            fi
+            log INFO "   Cleaning eligible stale system caches..."
+            cleanup_cache_report /Library/Caches sudo System
         fi
     else
         log STEP "   Cache clean: not needed (< ${AUTO_CACHE_THRESHOLD_MB}MB)"
@@ -3804,9 +3809,10 @@ module_spotlight_fix() {
     local volumes_broken=0
     while IFS= read -r vol; do
         [ -z "$vol" ] && continue
-        # Skip internal APFS / simulator / recovery volumes (mdutil always errors
-        # or is meaningless). Match prefixes — INSIGHTS #3: Update/mnt1 + SFR/mnt1
-        # were permanent false ERRORs when only the exact path was whitelisted.
+        # Skip internal APFS / simulator / recovery volumes and sealed read-only
+        # cryptex mounts (mdutil always errors or is meaningless). Match prefixes —
+        # INSIGHTS #3: Update/mnt1 + SFR/mnt1 were permanent false ERRORs when only
+        # the exact path was whitelisted.
         case "$vol" in
             /System/Volumes/VM|/System/Volumes/VM/*)                 continue ;;
             /System/Volumes/Preboot|/System/Volumes/Preboot/*)       continue ;;
@@ -3818,6 +3824,7 @@ module_spotlight_fix() {
             /Library/Developer/CoreSimulator|/Library/Developer/CoreSimulator/*) continue ;;
             /Volumes/Recovery|/Volumes/Recovery/*)                  continue ;;
             /System/Volumes/Recovery|/System/Volumes/Recovery/*)    continue ;;
+            /private/var/run/com.apple.security.cryptexd|/private/var/run/com.apple.security.cryptexd/*) continue ;;
         esac
         volumes_checked=$((volumes_checked + 1))
         local vol_status=$(mdutil -s "$vol" 2>/dev/null)
@@ -4349,6 +4356,21 @@ module_performance() {
         log STEP "   [7/8] LaunchAgents: skipped (Config)"
     fi
 
+    # ── [8/8] Load & process swarm (report-only, never signals; fsmonitor autoheal) ──
+    if command -v meister_load_check >/dev/null 2>&1; then
+        log STEP "   [8/8] Load & process swarm..."
+        local _ps_swarm_cache _load1
+        _ps_swarm_cache=$(ps -axo pid=,uid=,stat=,comm= 2>/dev/null)
+        _load1=$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
+        # Here-strings, not pipes: report_add must run in this shell to keep its arrays.
+        meister_load_check "$_load1" "$(sysctl -n hw.ncpu 2>/dev/null)" <<<"$_ps_swarm_cache"
+        meister_proc_swarm_counts "${PROCESS_SWARM_WARN_COUNT:-20}" <<<"$_ps_swarm_cache"
+        meister_fsmonitor_heal "${PROCESS_SWARM_WARN_COUNT:-20}" \
+            || meister_fsmonitor_report "${PROCESS_SWARM_WARN_COUNT:-20}"
+    else
+        log STEP "   [8/8] Load & process swarm: skipped (lib missing)"
+    fi
+
     # ── Summary ──
     log INFO "   Performance: ${perf_fixes} optimizations, ${perf_warns} recommendations"
     [ "$perf_fixes" -gt 0 ] && report_add FIX "Performance: ${perf_fixes} optimizations applied"
@@ -4691,15 +4713,135 @@ benchmark_compare() {
     fi
 }
 
+# Published memory bandwidth of the chips Apple currently sells.
+# Percentages are this number divided by the bandwidth of the Mac running the command.
+benchmark_bandwidth_for_chip() {
+    local chip="$1" gpu="${2:-0}"
+    case "$chip" in
+        *"M5 Ultra"*) printf '%s' 1200 ;;
+        *"M5 Max"*)
+            if [ "$gpu" -ge 40 ] 2>/dev/null; then printf '%s' 614
+            else printf '%s' 460
+            fi ;;
+        *"M5 Pro"*) printf '%s' 307 ;;
+        *"M6"*)
+            # 16 GB is 153 GB/s. 24 GB and 32 GB are 170 GB/s.
+            local m6ram=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
+            if [ "$m6ram" -ge 24 ] 2>/dev/null; then printf '%s' 170
+            else printf '%s' 153
+            fi ;;
+        *"M5"*) printf '%s' 153 ;;
+        *"A18"*) printf '%s' 60 ;;
+        *) printf '%s' 0 ;;
+    esac
+}
+
+benchmark_pct_of() {
+    local part="$1" whole="$2"
+    if ! [ "$whole" -gt 0 ] 2>/dev/null; then
+        printf '%s' "—"
+        return
+    fi
+    awk -v p="$part" -v w="$whole" 'BEGIN { printf "%.1f", (p / w) * 100 }' | tr '.' ','
+}
+
+# printf counts bytes. "—" is three bytes and one column, so the old widths drifted.
+benchmark_cols() {
+    local bytes cont
+    bytes=$(printf '%s' "$1" | LC_ALL=C wc -c | tr -d '[:space:]')
+    cont=$(printf '%s' "$1" | LC_ALL=C tr -cd '\200-\277' | LC_ALL=C wc -c | tr -d '[:space:]')
+    printf '%s' "$(( ${bytes:-0} - ${cont:-0} ))"
+}
+
+benchmark_pad() {
+    local text="$1" width="$2" align="$3" n gap
+    n=$(benchmark_cols "$text")
+    if [ "$n" -ge "$width" ]; then
+        printf '%s' "$text"
+        return
+    fi
+    gap=$((width - n))
+    if [ "$align" = right ]; then
+        printf '%*s%s' "$gap" '' "$text"
+    else
+        printf '%s%*s' "$text" "$gap" ''
+    fi
+}
+
+benchmark_row() {
+    printf '  %s  %s  %s  %s  %s  %s  %s\n' \
+        "$(benchmark_pad "$1" 16 left)" \
+        "$(benchmark_pad "$2" 8 left)" \
+        "$(benchmark_pad "$3" 3 right)" \
+        "$(benchmark_pad "$4" 3 right)" \
+        "$(benchmark_pad "$5" 6 right)" \
+        "$(benchmark_pad "$6" 6 right)" \
+        "$(benchmark_pad "$7" 12 right)"
+}
+
+benchmark_comparison_table() {
+    local chip cpu_n gpu mine mem_gb disk_label blocks pct
+    chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^Apple //')
+    cpu_n=$(sysctl -n hw.physicalcpu 2>/dev/null || echo 0)
+    cpu_n=${cpu_n:-0}
+    gpu=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Total Number of Cores/ {print $2; exit}')
+    gpu=${gpu:-0}
+    mine=$(benchmark_bandwidth_for_chip "$chip" "$gpu")
+    mem_gb=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
+    blocks=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2 {print $2}')
+    disk_label=$(awk -v kb="${blocks:-0}" 'BEGIN {
+        if (kb <= 0) { printf "—"; exit }
+        gb = kb / 1000 / 1000
+        if (gb >= 1000) printf "%.0f TB", (gb / 1000) + 0.05
+        else printf "%.0f GB", gb + 0.5
+    }')
+
+    echo ""
+    if [ "$mine" -gt 0 ] 2>/dev/null; then
+        echo "  Vergleich mit den aktuellen Macs. 100 % = ${mine} GB/s auf diesem Mac."
+    else
+        echo "  Vergleich mit den aktuellen Macs. Bandbreite dieses Macs ist unbekannt."
+    fi
+    echo ""
+    benchmark_row "Modell" "Chip" "CPU" "GPU" "RAM" "SSD" "Anteil"
+    while IFS='|' read -r model row_chip cpu row_gpu ram ssd gbps; do
+        [ -z "$model" ] && continue
+        pct="$(benchmark_pct_of "$gbps" "$mine") %"
+        benchmark_row "$model" "$row_chip" "$cpu" "$row_gpu" "$ram" "$ssd" "$pct"
+    done <<'ROWS'
+MacBook Neo 13"|A18 Pro|6|5|8 GB|512 GB|60
+MacBook Air 13"|M5|10|10|32 GB|4 TB|153
+MacBook Air 15"|M5|10|10|32 GB|4 TB|153
+Mac mini|M6|12|12|32 GB|2 TB|170
+Mac mini|M5 Pro|18|20|64 GB|4 TB|307
+iMac 24"|M6|12|12|32 GB|2 TB|170
+MacBook Pro 14"|M6|12|12|32 GB|4 TB|170
+MacBook Pro 14"|M5 Max|18|40|128 GB|4 TB|614
+MacBook Pro 16"|M5 Max|18|40|128 GB|4 TB|614
+Mac Studio|M5 Max|18|40|128 GB|4 TB|614
+Mac Studio|M5 Ultra|36|80|256 GB|4 TB|1200
+ROWS
+    pct="$(benchmark_pct_of "$mine" "$mine") %"
+    [ "$cpu_n" -gt 0 ] 2>/dev/null || cpu_n="—"
+    benchmark_row "Dieser Mac" "${chip:-—}" "$cpu_n" "$gpu" "${mem_gb} GB" "$disk_label" "$pct"
+    echo ""
+    echo "  Gut ausgestattet, RAM ist das Maximum dieser Konfiguration. 128 GB nur mit M5 Max, 40 GPU-Kerne."
+    echo "  Anteil ist die von Apple genannte Speicherbandbreite, kein zweiter Benchmark."
+    echo ""
+}
+
 module_benchmark() {
-    if ! benchmark_should_run; then
+    local force=0
+    [ "${1:-}" = "--force" ] && force=1
+    if [ "$force" -eq 0 ] && ! benchmark_should_run; then
         log INFO "Benchmark: Already ran today - skipping"
         log STEP "   Next Benchmark in ~$((BENCHMARK_INTERVAL - ($(date +%s) - $(cat "$BENCHMARK_DIR/last_run" 2>/dev/null || echo 0)))) seconds"
         report_add SUCCESS "Benchmark: skip (already today)"
+        benchmark_comparison_table
         return
     fi
 
-    ensure_tool "jq" "jq" || { log WARN "jq not available, skipping benchmark"; return; }
+    ensure_tool "jq" "jq" || { log WARN "jq not available, skipping benchmark"; benchmark_comparison_table; return; }
     command_exists gdate || ensure_tool "gdate" "coreutils" 2>/dev/null
     log INFO "System-Benchmark & Security-Audit..."
     local ts=$(date +'%Y-%m-%d %H:%M:%S')
@@ -4746,13 +4888,13 @@ module_benchmark() {
     log STEP "   FileVault: $fv | Firewall: $fw | Gatekeeper: $gk | SIP: $sip_status"
     log STEP "   XProtect: $xp"
 
-    # Security Self-Healing: auto-fixen was possible
-    if [ "$fw" = "OFF" ] && ! $DRY_RUN; then
+    # Security Self-Healing stays on the daily run. An explicit benchmark does not change the system.
+    if [ "$force" -eq 0 ] && [ "$fw" = "OFF" ] && ! $DRY_RUN; then
         sudo -n /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on 2>/dev/null && \
             { log FIX "   Firewall enabled"; report_add FIX "Firewall enabled"; fw="ON"; } || \
             log INFO "   Firewall disabled (sudo needed)"
     fi
-    if [ "$gk" = "OFF" ] && ! $DRY_RUN; then
+    if [ "$force" -eq 0 ] && [ "$gk" = "OFF" ] && ! $DRY_RUN; then
         sudo -n spctl --master-enable 2>/dev/null && \
             { log FIX "   Gatekeeper enabled"; report_add FIX "Gatekeeper reenabled"; gk="ON"; } || \
             log INFO "   Gatekeeper disabled (sudo needed)"
@@ -4803,6 +4945,7 @@ module_benchmark() {
     [ "$gk" = "ON" ] && sec_ok=$((sec_ok + 1))
     [ "$sip_status" = "ON" ] && sec_ok=$((sec_ok + 1))
     report_add SUCCESS "Security: ${sec_ok}/4 (FV:$fv FW:$fw GK:$gk SIP:$sip_status)"
+    benchmark_comparison_table
 }
 
 #############################
@@ -5045,15 +5188,27 @@ tm_candidate_volumes() {
 }
 
 module_tm_health() {
+    [ "${TM_MONITOR_ENABLED:-true}" = true ] || return 0
     log INFO "Checking Time Machine..."
     if ! command_exists tmutil; then log STEP "   tmutil not available"; return 0; fi
     # Backup monitoring is opt-in through an already configured destination.
     # An absent destination is not a maintenance finding.
-    tmutil destinationinfo 2>/dev/null | grep -q 'Name' || return 0
+    local dest; dest=$(tmutil destinationinfo 2>/dev/null)
+    grep -q 'Name' <<< "$dest" || return 0
     local latest; latest=$(tmutil latestbackup 2>/dev/null | tail -1)
     if [ -z "$latest" ]; then
-        log WARN "   No Time Machine backups found"
-        report_add WARN "Time Machine: no backups → meister backup"
+        # Autoheal: start the first backup when the destination is connected.
+        # A disconnected destination is like a missing one: no finding.
+        if ! grep -q 'Mount Point' <<< "$dest"; then
+            log STEP "   No backups yet; destination not connected"
+        elif $DRY_RUN; then
+            report_add WOULD "Time Machine: start first backup"
+        elif tmutil startbackup --auto >/dev/null 2>&1; then
+            log HEAL "   No backups yet — first backup started"
+            report_add FIX "Time Machine: first backup started"
+        else
+            report_add WARN "Time Machine: no backups and the backup could not be started → meister backup"
+        fi
     else
         local bkup_date; bkup_date=$(basename "$latest" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}')
         if [ -n "$bkup_date" ]; then
@@ -5455,6 +5610,47 @@ sleep_intentional_caffeinate() {
         END {exit !(pid_ok && program_ok && running && keepalive)}'
 }
 
+# A short, expiring assertion is useful work, not a stuck wake lock. Require
+# the system binary, a bounded command and the matching assertion's own timeout.
+sleep_timed_caffeinate() {
+    local pid="$1" assertion="$2" raw="$3" process executable seconds remaining token
+    process=$(ps -ww -p "$pid" -o args= 2>/dev/null) || return 1
+    case "$process" in caffeinate\ *|/usr/bin/caffeinate\ *) ;; *) return 1 ;; esac
+    local -a args=()
+    read -r -a args <<< "$process"
+    local i=1
+    seconds=""
+    while [ "$i" -lt "${#args[@]}" ]; do
+        token="${args[$i]}"
+        case "$token" in
+            -t)
+                [ -z "$seconds" ] || return 1
+                i=$((i + 1)); seconds="${args[$i]:-}"
+                [[ "$seconds" =~ ^[1-9][0-9]{0,3}$ ]] || return 1
+                [ "$seconds" -le 1800 ] || return 1 ;;
+            -[dimsu]) ;;
+            *) return 1 ;;
+        esac
+        i=$((i + 1))
+    done
+    [ -n "$seconds" ] || return 1
+    executable=$(timeout 5 lsof -a -p "$pid" -d txt -Fn 2>/dev/null) || return 1
+    printf '%s\n' "$executable" | grep -Fxq 'n/usr/bin/caffeinate' || return 1
+    remaining=$(printf '%s\n' "$raw" | awk -v assertion="$assertion" -v seconds="$seconds" '
+        $0 == assertion {matched=1; next}
+        matched && /pid [0-9]+\(/ {exit}
+        matched && /Details: caffeinate asserting for [0-9]+ secs/ {
+            for(i=1;i<=NF;i++) if($i=="for" && $(i+1)==seconds) details=1
+        }
+        matched && /Timeout will fire in [0-9]+ secs Action=TimeoutActionRelease/ {
+            for(i=1;i<=NF;i++) if($i=="in" && $(i+1)>0 && $(i+1)<=seconds && details) {
+                print $(i+1); exit
+            }
+        }')
+    [[ "$remaining" =~ ^[1-9][0-9]{0,3}$ ]] || return 1
+    printf '%s\n' "$remaining"
+}
+
 module_sleep_blockers() {
     log INFO "Sleep assertions (what keeps Mac awake)..."
     bw_phase "Sleep: querying assertions"
@@ -5469,7 +5665,7 @@ module_sleep_blockers() {
         log STEP "   No processes blocking sleep"
         return 0
     fi
-    local n=0 names="" seen_names="|" pid name line duration seconds reason intentional_pid=""
+    local n=0 names="" seen_names="|" pid name line duration seconds reason remaining intentional_pid=""
     while IFS= read -r line; do
         [ -z "$line" ] && continue
         pid=$(printf '%s\n' "$line" | grep -oE 'pid [0-9]+' | awk '{print $2}')
@@ -5493,7 +5689,9 @@ module_sleep_blockers() {
                     reason="brief Apple account storage activity ($duration; warning at 30 minutes)"
                 fi ;;
             caffeinate:*)
-                if [ "$intentional_pid" = "$pid" ] || sleep_intentional_caffeinate "$pid"; then
+                if remaining=$(sleep_timed_caffeinate "$pid" "$line" "$raw"); then
+                    reason="temporary work: verified caffeinate timeout in ${remaining}s"
+                elif [ "$intentional_pid" = "$pid" ] || sleep_intentional_caffeinate "$pid"; then
                     intentional_pid="$pid"
                     reason="intentional awake state: ai.openclaw.caffeinate (KeepAlive verified)"
                 fi ;;
@@ -5609,6 +5807,37 @@ docs_order_accept_baseline() {
     report_add FIX "Accepted reviewed Documents baseline${backup:+ (previous baseline: $backup)}"
 }
 
+# `meister docs accept`: the explicit, user-invoked acceptance. Lists what is
+# new, then accepts exactly the listing it showed. Maintenance auto-accepts only
+# with DOCS_ORDER_AUTO_ACCEPT=true, after naming the new entries in the report.
+docs_order_accept_current() {
+    local baseline="$MEISTER_DIR/docs_order.baseline" entries known="" new="" e reviewed rc
+    entries=$(docs_order_root_entries "$DOCS_ORDER_ROOT") || { log WARN "Docs baseline: root entries could not be checked in $DOCS_ORDER_ROOT"; return 1; }
+    [ -f "$baseline" ] && known=$(cat "$baseline")
+    while IFS= read -r e; do
+        [ -z "$e" ] && continue
+        grep -qxF -- "$e" <<< "$known" || new="${new}${new:+$'\n'}$e"
+    done <<< "$entries"
+    if [ -z "$new" ] && [ -f "$baseline" ]; then
+        log STEP "Docs baseline: root entries already match; nothing to accept"
+        return 0
+    fi
+    log INFO "Docs baseline: new top-level entries in $DOCS_ORDER_ROOT:"
+    while IFS= read -r e; do [ -n "$e" ] && log STEP "     + $e"; done <<< "$new"
+    reviewed=$(mktemp "${TMPDIR:-/tmp}/meister-docs-reviewed.XXXXXX") || return 1
+    printf '%s' "$entries" > "$reviewed"
+    docs_order_accept_baseline "$reviewed"; rc=$?
+    rm -f "$reviewed"
+    if [ "$rc" != 0 ]; then
+        log WARN "Docs baseline: not accepted (root changed during the listing, or the baseline is not writable)"
+    elif $DRY_RUN; then
+        log STEP "[DRY-RUN] Docs baseline: would accept these entries"
+    else
+        log FIX "Docs baseline: accepted; files were not moved or changed"
+    fi
+    return "$rc"
+}
+
 # v5.21: Order check for DOCS_ORDER_ROOT (default ~/Documents)
 module_docs_order() {
     $DOCS_ORDER_ENABLED || { log STEP "Docs order check disabled"; return 0; }
@@ -5674,8 +5903,21 @@ module_docs_order() {
             local ncount; ncount=$(printf '%s\n' "$new_entries" | wc -l | tr -d ' ')
             log WARN "   ${ncount} new top-level entries (not in baseline):"
             printf '%s\n' "$new_entries" | head -10 | while IFS= read -r e; do log STEP "     + $e"; done
-            log STEP "   Review entries before accepting a new baseline or adding names to DOCS_ORDER_KNOWN"
-            report_add WARN "${ncount} new entries in $(basename "$root") root"
+            local names backup
+            names=$(printf '%s\n' "$new_entries" | head -5 | paste -sd, - | sed 's/,/, /g')
+            [ "$ncount" -gt 5 ] && names="$names, …"
+            if ${DOCS_ORDER_AUTO_ACCEPT:-true} && ! $DRY_RUN; then
+                # Backup first, then accept exactly the listing named in the report.
+                if backup=$(mktemp "${baseline}.backup.XXXXXX") && cp -p "$baseline" "$backup" \
+                    && docs_order_write_baseline "$entries" "$baseline"; then
+                    report_add FIX "Docs order: ${ncount} new $(basename "$root") root entries accepted into baseline: ${names}"
+                else
+                    report_add WARN "${ncount} new entries in $(basename "$root") root (auto-accept failed): ${names}"
+                fi
+            else
+                log STEP "   Review them, then accept with: meister docs accept (or add names to DOCS_ORDER_KNOWN)"
+                report_add WARN "${ncount} new entries in $(basename "$root") root"
+            fi
         else
             log STEP "   Root entries match baseline"
         fi
@@ -6301,7 +6543,8 @@ log_analysis() {
     [ -f "$LOGFILE" ] && log_files+=("$LOGFILE")
     recent_warns=""
     if [ "${#log_files[@]}" -gt 0 ]; then
-        recent_warns=$(awk -v cutoff="$cutoff" '
+        recent_warns=$(awk -v cutoff="$cutoff" -v tm_enabled="${TM_MONITOR_ENABLED:-true}" '
+            tm_enabled != "true" && tolower($0) ~ /time machine|last backup [0-9]+d ago/ {next}
             substr($0, 1, 10) < cutoff {next}
             / - INFO - [Mm]eister(AI|Siri)? v[^ ]+ started / {run++; next}
             run && /^[0-9-]+ [0-9:]+ - (WARN|ERROR) - / {
@@ -6850,6 +7093,12 @@ if [ "${1:-}" = "ntop" ]; then
 
         printf '\n\033[2m  Refresh: %ss  Ctrl+C to exit\033[0m\n' "$INTERVAL"
     done
+fi
+
+# ── Benchmark (meister benchmark) ──
+if [ "${1:-}" = "benchmark" ]; then
+    module_benchmark --force
+    exit 0
 fi
 
 # ── Disk Analyzer (meister disk) ──
@@ -7981,10 +8230,16 @@ fi
 
 # ── Simulator Fix (meister simfix) ──
 if [ "${1:-}" = "simfix" ]; then
+    DRY_RUN=false
+    for _arg in "${@:2}"; do
+        case "$_arg" in
+            -n|--dry-run) DRY_RUN=true ;;
+            -y|--yes) MEISTER_ALWAYS_YES=true ;;
+            *) printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$_arg" >&2; exit 64 ;;
+        esac
+    done
     echo -e "\033[1;34m  meister SIMFIX — Repair iOS Simulator\033[0m"
     echo ""
-    DRY_RUN=false
-    [ "${2:-}" = "--dry-run" ] && DRY_RUN=true
     $DRY_RUN && echo "  [DRY-RUN MODE — no changes]" && echo ""
     MODULE_TOTAL=1
     start_bw_monitor
@@ -8432,7 +8687,7 @@ if [ "${1:-}" = "today" ] || [ "${1:-}" = "brief" ]; then
         echo "  Last run:  $(tail -1 "$MEISTER_DIR/history.log")"
     fi
     # Time Machine
-    if tmutil destinationinfo 2>/dev/null | grep -q 'Name'; then
+    if [ "${TM_MONITOR_ENABLED:-true}" = true ] && tmutil destinationinfo 2>/dev/null | grep -q 'Name'; then
         echo "  Backup:    Time Machine configured"
     fi
     # Pending brew outdated (fast, no upgrade)
@@ -8445,7 +8700,9 @@ if [ "${1:-}" = "today" ] || [ "${1:-}" = "brief" ]; then
     echo ""
     echo -e "  \033[1mTop warnings (log):\033[0m"
     if [ -f "$LOGFILE" ]; then
-        grep -E '^[0-9-]+ [0-9:]+ - WARN - ' "$LOGFILE" 2>/dev/null | tail -5 | sed 's/^.\{19\} - WARN - /    • /' || echo "    (none)"
+        grep -E '^[0-9-]+ [0-9:]+ - WARN - ' "$LOGFILE" 2>/dev/null \
+            | awk -v tm="${TM_MONITOR_ENABLED:-true}" 'tm == "true" || tolower($0) !~ /time machine|last backup [0-9]+d ago/' \
+            | tail -5 | sed 's/^.\{19\} - WARN - /    • /' || echo "    (none)"
     else
         echo "    (no log yet)"
     fi
@@ -8512,7 +8769,7 @@ if [ "${1:-}" = "doctor" ]; then
         _check warn "Homebrew" "not installed"
     fi
     # Time Machine
-    if tmutil destinationinfo 2>/dev/null | grep -q 'Name'; then
+    if [ "${TM_MONITOR_ENABLED:-true}" = true ] && tmutil destinationinfo 2>/dev/null | grep -q 'Name'; then
         _check ok "Time Machine" "destination set"
     fi
     # Touch ID sudo (v6.17: auto-enable on next ensure_sudo when TOUCHID_SUDO=true)
@@ -8883,7 +9140,13 @@ autofix_known_issues() {
 # Feeds the last run's warnings/errors + live system facts to the on-device
 # model and prints a prioritized diagnosis. Read-only, nothing runs.
 if [ "${1:-}" = "autofix" ]; then
-    [ "${2:-}" = "--dry-run" ] || [ "${2:-}" = "-n" ] && DRY_RUN=true
+    for _arg in "${@:2}"; do
+        case "$_arg" in
+            -n|--dry-run) DRY_RUN=true ;;
+            -y|--yes) MEISTER_ALWAYS_YES=true ;;
+            *) printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$_arg" >&2; exit 64 ;;
+        esac
+    done
     start_run_report autofix || exit 1
     # Need log helpers + sudo helpers already defined (we are past function defs)
     rotate_logs 2>/dev/null || true
@@ -9815,6 +10078,19 @@ if [ "${1:-}" = "purge" ]; then
     exit 1
 fi
 
+# ── System Data (meister sysdata — lib/commands/sysdata.sh) ──
+if [ "${1:-}" = "sysdata" ]; then
+    echo -e "\033[1;34m  meister SYSDATA — measure and slim System Data\033[0m"
+    echo ""
+    if command -v cmd_sysdata >/dev/null 2>&1; then
+        shift
+        SYSDATA_CMD=meister cmd_sysdata "$@"
+        exit $?
+    fi
+    echo "  lib/commands/sysdata.sh not loaded (MEISTER_LIB missing)"
+    exit 1
+fi
+
 if [ "${1:-}" = "contacts" ]; then
     echo -e "\033[1;34m  meister CONTACTS\033[0m"
     echo ""
@@ -9900,8 +10176,24 @@ if [ "${1:-}" = "report" ]; then
 fi
 
 if [ "${1:-}" = "free" ]; then
+    DRY_RUN=false
+    _free_restart_ui=false
+    for _arg in "${@:2}"; do
+        case "$_arg" in
+            -n|--dry-run) DRY_RUN=true ;;
+            -y|--yes) MEISTER_ALWAYS_YES=true ;;
+            --restart-ui) _free_restart_ui=true ;;
+            *) printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$_arg" >&2; exit 64 ;;
+        esac
+    done
     echo -e "\033[1;34m  meister FREE — Free up RAM & reset UI\033[0m"
     echo ""
+    if $DRY_RUN; then
+        echo "  [DRY-RUN MODE — no changes]"
+        run_or_dry sudo purge
+        $_free_restart_ui && run_or_dry killall Finder Dock SystemUIServer
+        exit 0
+    fi
     _ram_before=$(vm_stat | awk '/Pages free/ {gsub("\\.",""); printf "%d", $3 * 4 / 1024}')
     echo "  RAM free before: ${_ram_before} MB"
     echo "  Running sudo purge (may take 10-30s)..."
@@ -9911,7 +10203,7 @@ if [ "${1:-}" = "free" ]; then
     else
         echo "  Purge needs sudo"
     fi
-    if [ "${2:-}" = "--restart-ui" ]; then
+    if $_free_restart_ui; then
         echo "  Restarting Finder + Dock..."
         killall Finder 2>/dev/null
         killall Dock 2>/dev/null
@@ -9920,12 +10212,37 @@ if [ "${1:-}" = "free" ]; then
     exit 0
 fi
 
+# ── Documents baseline (meister docs accept) ──
+if [ "${1:-}" = "docs" ]; then
+    DRY_RUN=false
+    _docs_action=""
+    for _arg in "${@:2}"; do
+        case "$_arg" in
+            accept) _docs_action=accept ;;
+            -n|--dry-run) DRY_RUN=true ;;
+            *) printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$_arg" >&2; exit 64 ;;
+        esac
+    done
+    if [ "$_docs_action" != accept ]; then
+        printf '[ERROR] Usage: meister docs accept [-n]\n' >&2
+        exit 64
+    fi
+    docs_order_accept_current
+    exit $?
+fi
+
 # ── Healer (meister heal) ──
 if [ "${1:-}" = "heal" ]; then
+    DRY_RUN=false
+    for _arg in "${@:2}"; do
+        case "$_arg" in
+            -n|--dry-run) DRY_RUN=true ;;
+            -y|--yes) MEISTER_ALWAYS_YES=true ;;
+            *) printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$_arg" >&2; exit 64 ;;
+        esac
+    done
     echo -e "\033[1;34m  meister HEAL — Auto-Healing\033[0m"
     echo ""
-    DRY_RUN=false
-    [ "${2:-}" = "--dry-run" ] && DRY_RUN=true
     start_run_report heal || exit 1
     $DRY_RUN && echo "  [DRY-RUN MODE — no changes]" && echo ""
     # One sudo auth (or reuse ticket) — no mid-run prompts
@@ -10024,7 +10341,7 @@ for arg in "$@"; do
                 bloatware|kill-bloat|bloat|remove|uninstall|orphans|report|doctor|watch|clip|keys|ai|heal|free)
                     _NEW_ARGS+=("$arg") ;;
                 *)
-                    echo "[ERROR] Unknown option: $arg (see meister -h)"; exit 1 ;;
+                    printf '[ERROR] Unknown command or argument: %s (see meister -h)\n' "$arg" >&2; exit 64 ;;
             esac
             ;;
         *)         _NEW_ARGS+=("$arg") ;;
@@ -10095,6 +10412,7 @@ TOOLS:
   meister why <x>      Why a module runs/skips, or explain a warn (profile|Homebrew|…)
   meister storage      Safe-to-delete size candidates (DerivedData, caches, …)
   meister purge [--do]  Free Finder "purgeable": thin snapshots, cloud-only old iCloud files
+  meister sysdata [--do] [--review]  Measure/slim System Data: snapshots, Xcode, Docker/Colima, LLM models, caches
   meister contacts doctor  AddressBook size / bloat risk (read-only)
   meister score        Maintenance score 0-100 + trend history
   meister diff         What changed since the last run (apps/autostart/brew)
@@ -10103,12 +10421,14 @@ TOOLS:
   meister today        Morning briefing (score, AI, disk, brew, top warns)
   meister doctor       Read-only system checklist (security, brew, TM, AI)
   meister doctor --json  Same signals as machine-readable JSON
+  meister benchmark    CPU, Platte, RAM, Netz. Vergleich mit dem letzten Lauf
   meister twins-bench [--json] [--quick]  Benchmark meister vs meister
   meister suggest <x>  AI fix suggestion only — never executes
   meister privacy      Privacy grants / persistence quick audit
   meister selftest     Smoke-test this CLI
   meister fleet        Score/status of all Macs (FLEET_HOSTS in config)
   meister touchid [--off|status]  Touch ID for sudo (auto-on; pam_tid in sudo_local)
+  meister docs accept [-n]  Accept the current Documents root entries as baseline
   meister sudo-setup       Long shared sudo ticket (2h, all terminals)
   meister homebrew-share   Share the Homebrew prefix with every admin user
   meister backup [--now]   Time Machine status; set up destination if none
@@ -10180,7 +10500,7 @@ Docs: docs/PRODUCT.md  docs/GUI.md
   Tip: meister --quick daily · meister --deep weekly
 HELPEOF
        exit 0 ;;
-    \?) log ERROR "Unknown option: -$OPTARG"; exit 1 ;;
+    \?) printf '[ERROR] Unknown command or argument: -%s (see meister -h)\n' "$OPTARG" >&2; exit 64 ;;
   esac
 done
 
@@ -10418,6 +10738,7 @@ apply_run_profile() {
 if ! command -v module_in_profile >/dev/null 2>&1; then
 module_in_profile() {
     local name="$1"
+    [ "$name" != "Time Machine" ] || [ "${TM_MONITOR_ENABLED:-true}" = true ] || return 1
     case "${RUN_PROFILE:-auto}" in
         quick)
             case "$name" in
@@ -10454,6 +10775,7 @@ fi
 
 run_module_if() {
     local name="$1" func="$2"
+    [ "$name" != "Time Machine" ] || [ "${TM_MONITOR_ENABLED:-true}" = true ] || return 0
     # v6.13: soft wall-clock budget for the whole run
     if [ "${RUN_MAX_SEC:-0}" -gt 0 ] 2>/dev/null; then
         local _elapsed=$(( $(date +%s) - SCRIPT_START_TIME ))
