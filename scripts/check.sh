@@ -27,6 +27,7 @@ bats tests/
 
 echo "=== Homebrew startup tests ==="
 python3 -m unittest discover -s tests -p test_startup_update.py
+python3 -m unittest discover -s tests -p test_ai_updates.py
 
 echo "=== FM evaluation harness ==="
 python3 -m unittest discover -s tests -p 'test_fm*.py'
