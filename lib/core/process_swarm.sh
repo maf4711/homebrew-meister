@@ -51,13 +51,19 @@ meister_load_check() {
     _meister_proc_warn "Load ${load1} on ${ncpu} cores (${verdict}x) — runnable: ${top:-none}"
 }
 
-# One WARN listing every command with at least $1 (default 20) instances.
+# Warn on runnable instances. Keep large total counts available in the log.
 meister_proc_swarm_counts() {
-    local threshold="$1" list
-    case "$threshold" in ''|*[!0-9]*) threshold=20 ;; esac
-    list=$(_meister_proc_group 0 | awk -F '\t' -v t="$threshold" '$2 >= t' | _meister_proc_join)
-    [ -n "$list" ] || return 0
-    _meister_proc_warn "Process swarm: $list"
+    local threshold="${1:-20}" snapshot totals runnable
+    case "$threshold" in *[!0-9]*) threshold=20 ;; esac
+    snapshot=$(cat)
+    totals=$(_meister_proc_group 0 <<<"$snapshot" | awk -F '\t' -v t="$threshold" '$2 >= t' | _meister_proc_join)
+    [ -n "$totals" ] || return 0
+    runnable=$(_meister_proc_group 1 <<<"$snapshot" | awk -F '\t' -v t="$threshold" '$2 >= t' | _meister_proc_join)
+    if [ "$totals" != "$runnable" ]; then
+        log INFO "   Process counts (all states): $totals"
+    fi
+    [ -n "$runnable" ] || return 0
+    _meister_proc_warn "Process swarm: $runnable runnable"
 }
 
 # One WARN when at least $1 (default 20) git fsmonitor daemons run, split by

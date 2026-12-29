@@ -6,7 +6,7 @@
 # GUI-Execution-Contract: 1
 #
 # Meister - macOS Maintenance, Update & Self-Healing (Apple Intelligence)
-# Version: 6.52
+# Version: 6.53
 # NEW in v6.32 — Homebrew shared by every admin user:
 #  - module_homebrew shares the prefix before brew update: group admin,
 #    setgid, inherited ACL, git safe.directory for /usr/bin/git and
@@ -535,7 +535,7 @@ CLEAN_FONT_CACHE=true         # Font cache + QuickLook cache
 # Fix #93: macOS Performance-Optimization (via ~/.meister/config steuerbar)
 PERF_SPOTLIGHT_EXCLUDE=true    # Exclude dev directories from Spotlight
 PERF_DISABLE_AGENTS=true       # Disable unnecessary user LaunchAgents
-PROCESS_SWARM_WARN_COUNT=20    # WARN when a command runs this many times (report-only)
+PROCESS_SWARM_WARN_COUNT=20    # Threshold for runnable instances and git fsmonitor daemons
 
 # Spotlight Fix (automatic on every run)
 SPOTLIGHT_FIX_ENABLED=true         # Spotlight diagnosis and repair

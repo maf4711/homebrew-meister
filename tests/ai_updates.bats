@@ -322,13 +322,24 @@ claude_desktop_fixture() {
   ! grep -Eq -- '--location|--insecure|--output|--upload-file|--data' "$CALLS"
 }
 
-@test "native Claude older or unrecognized newer versions require the app updater" {
+@test "native Claude older versions require the app updater" {
   claude_desktop_fixture
-  for CLAUDE_INSTALLED in 2.37336.0 2.37338.0; do
+  for CLAUDE_INSTALLED in 2.37336.9 2.9999.1 1.99999.9; do
     run ai_check_claude_desktop "$CLAUDE_APP"
     [ "$status" = 1 ]
-    [[ "$output" == *"WARN AI Updates: Claude native.app $CLAUDE_INSTALLED differs from Anthropic current 2.37337.1; check for updates in the app"* ]]
+    [[ "$output" == *"WARN AI Updates: Claude native.app $CLAUDE_INSTALLED is older than Anthropic current 2.37337.1; check for updates in the app"* ]]
     [[ "$output" != *'SUCCESS'* ]]
+    [[ "$output" != *'UNEXPECTED_MUTATING_UPDATER'* ]]
+  done
+}
+
+@test "native Claude newer than a lagging release feed needs no update" {
+  claude_desktop_fixture
+  for CLAUDE_INSTALLED in 2.37337.2 2.100000.0 10.0.0 3.08.09; do
+    run ai_check_claude_desktop "$CLAUDE_APP"
+    [ "$status" = 0 ]
+    [[ "$output" == *"SUCCESS AI Updates: Claude native.app $CLAUDE_INSTALLED is newer than the Anthropic release feed (2.37337.1); signature verified"* ]]
+    [[ "$output" != *'WARN'* ]]
     [[ "$output" != *'UNEXPECTED_MUTATING_UPDATER'* ]]
   done
 }
