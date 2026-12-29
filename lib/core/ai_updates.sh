@@ -246,6 +246,22 @@ ai_brew_owns_installed_app() {
     return 1
 }
 
+# True when $1 is older than $2; both are validated numeric x.y.z versions.
+ai_version_older() {
+    local -a a b
+    local i
+    IFS=. read -r -a a <<<"$1"
+    IFS=. read -r -a b <<<"$2"
+    for i in 0 1 2; do
+        # 10# keeps components with leading zeros decimal.
+        [ "$((10#${a[i]}))" -eq "$((10#${b[i]}))" ] || {
+            [ "$((10#${a[i]}))" -lt "$((10#${b[i]}))" ]
+            return
+        }
+    done
+    return 1
+}
+
 # Claude's native installation retains its updater; the public release feed
 # permits a read-only version check. Never migrate ownership or invoke an updater.
 ai_check_claude_desktop() {
@@ -299,9 +315,14 @@ except (ValueError, TypeError):
         report_add WARN "AI Updates: $label Anthropic release feed invalid; current version unverified"
         return 1
     fi
-    if [ "$installed" != "$current" ]; then
-        report_add WARN "AI Updates: $label $installed differs from Anthropic current $current; check for updates in the app"
+    if ai_version_older "$installed" "$current"; then
+        report_add WARN "AI Updates: $label $installed is older than Anthropic current $current; check for updates in the app"
         return 1
+    fi
+    # The feed can lag behind the version the app's own updater delivers.
+    if ai_version_older "$current" "$installed"; then
+        report_add SUCCESS "AI Updates: $label $installed is newer than the Anthropic release feed ($current); signature verified"
+        return 0
     fi
     report_add SUCCESS "AI Updates: $label $installed current (Anthropic release feed; signature verified)"
 }

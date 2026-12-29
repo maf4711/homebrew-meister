@@ -91,12 +91,12 @@ fsmonitor_ps() {
   [[ "$output" != *WARN* ]]
 }
 
-@test "instance threshold: 20 instances give one swarm line, 19 none" {
-  run meister_proc_swarm_counts 20 <<<"$(snapshot 19 S /usr/libexec/mdworker_shared)"
+@test "instance threshold: 20 runnable instances give one swarm line, 19 none" {
+  run meister_proc_swarm_counts 20 <<<"$(snapshot 19 R /usr/libexec/mdworker_shared)"
   [ "$status" -eq 0 ]
   [[ "$output" != *"Process swarm"* ]]
 
-  run meister_proc_swarm_counts 20 <<<"$(snapshot 20 S /usr/libexec/mdworker_shared; snapshot 25 S '/Applications/Some App.app/Contents/MacOS/Some Helper' 3000; snapshot 2 S launchd 4000)"
+  run meister_proc_swarm_counts 20 <<<"$(snapshot 20 R+ /usr/libexec/mdworker_shared; snapshot 25 R '/Applications/Some App.app/Contents/MacOS/Some Helper' 3000; snapshot 2 S launchd 4000)"
   [ "$status" -eq 0 ]
   [ "$(grep -c 'Process swarm' <<<"$output")" -eq 1 ]
   [[ "$output" == WARN* ]]
@@ -105,8 +105,16 @@ fsmonitor_ps() {
   [ "$(grep -c '^WARN Process swarm' "$REPORT")" -eq 1 ]
 }
 
+@test "large sleeping groups and a few runnable instances are info only" {
+  input="$(snapshot 106 S SetStoreUpdateService; snapshot 35 S python 2000; snapshot 2 R python 3000)"
+  run meister_proc_swarm_counts 20 <<<"$input"
+  [ "$status" -eq 0 ]
+  [[ "$output" == INFO*"SetStoreUpdateService (106), python (37)" ]]
+  [ ! -s "$REPORT" ]
+}
+
 @test "instance threshold: defaults to 20 when the threshold is not numeric" {
-  run meister_proc_swarm_counts abc <<<"$(snapshot 20 S git)"
+  run meister_proc_swarm_counts abc <<<"$(snapshot 20 R git)"
   [ "$status" -eq 0 ]
   [[ "$output" == *"git (20)"* ]]
 }
@@ -227,7 +235,8 @@ fsmonitor_ps() {
   [ "$status" -eq 0 ]
   run meister_proc_swarm_counts 20 <<<"$snap"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"git (260), SetStoreUpdateService (103), mdworker_shared (33)"* ]]
+  [[ "$output" == *"Process counts (all states): git (260), SetStoreUpdateService (103), mdworker_shared (33)"* ]]
+  [[ "$output" == *"Process swarm: git (260), mdworker_shared (33) runnable"* ]]
   run meister_fsmonitor_report 20
   [ "$status" -eq 0 ]
   [[ "$output" == *"260 daemons (260/0/0/0"* ]]
