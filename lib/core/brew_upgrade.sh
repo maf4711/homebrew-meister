@@ -50,6 +50,27 @@ brew_cask_is_skipped() {
     return 1
 }
 
+# 0 = upgrading cask $1 makes Homebrew call sudo: installer packages, privileged
+# uninstall steps, or an app that belongs to another user. Unknown counts as yes.
+brew_cask_needs_sudo() {
+    brew info --cask --json=v2 "$1" 2>/dev/null | python3 -c '
+import json, os, sys
+try:
+    artifacts = json.load(sys.stdin)["casks"][0]["artifacts"]
+    privileged = {"launchctl", "pkgutil", "delete", "script", "early_script", "kext"}
+    for a in artifacts:
+        if "pkg" in a or any(privileged & set(step) for step in a.get("uninstall") or []):
+            sys.exit(0)
+        for app in a.get("app") or []:
+            path = os.path.join(sys.argv[1], os.path.basename(app)) if isinstance(app, str) else ""
+            if path and os.path.exists(path) and os.stat(path).st_uid != os.getuid():
+                sys.exit(0)
+except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+    sys.exit(0)
+sys.exit(1)
+' "${BREW_APPDIR:-/Applications}"
+}
+
 # stdin: brew outdated lines (token or "token version"). stdout: keepers.
 brew_filter_skipped_casks() {
     local line name

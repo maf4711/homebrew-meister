@@ -94,3 +94,27 @@ EOF
   src="${BATS_TEST_DIRNAME}/../MeisterAI.sh"
   grep -q 'No sudo ticket — casks needing admin rights' "$src"
 }
+
+# Without a sudo ticket, Homebrew's internal sudo waits for Touch ID until the
+# timeout kills the upgrade halfway through the uninstall.
+cask_json() { printf '{"casks":[{"artifacts":[%s]}]}' "$1"; }
+
+@test "casks that need sudo are recognised" {
+  for a in '{"pkg":["x.pkg"]}' '{"uninstall":[{"launchctl":"a.b"}]}' '{"uninstall":[{"pkgutil":"a.b"}]}' '{"app":["Foreign.app"]}'; do
+    brew() { cask_json "$a"; }
+    BREW_APPDIR=/System/Applications
+    [ "$a" != '{"app":["Foreign.app"]}' ] || { brew() { cask_json '{"app":["Calculator.app"]}'; }; }
+    brew_cask_needs_sudo x
+  done
+}
+
+@test "a cask owned by the user needs no sudo" {
+  BREW_APPDIR="$BATS_TEST_TMPDIR"; mkdir -p "$BREW_APPDIR/Mine.app"
+  brew() { cask_json '{"uninstall":[{"quit":"a.b"}]},{"app":["Mine.app"]}'; }
+  ! brew_cask_needs_sudo x
+}
+
+@test "unreadable cask metadata counts as needing sudo" {
+  brew() { return 1; }
+  brew_cask_needs_sudo x
+}

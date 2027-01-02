@@ -6,7 +6,7 @@
 # GUI-Execution-Contract: 1
 #
 # MeisterAI - macOS Maintenance, Update & Self-Healing (Apple Intelligence)
-# Version: 6.52
+# Version: 6.54
 # NEW in v6.32 — Homebrew shared by every admin user:
 #  - module_homebrew shares the prefix before brew update: group admin,
 #    setgid, inherited ACL, git safe.directory for /usr/bin/git and
@@ -433,6 +433,8 @@ if _meister_lib_ok "${MEISTER_LIB_DIR:-}"; then
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/mas_upgrade.sh" ] && . "$MEISTER_LIB_DIR/core/mas_upgrade.sh"
     # shellcheck source=/dev/null
+    [ -f "$MEISTER_LIB_DIR/core/orphan_prefs.sh" ] && . "$MEISTER_LIB_DIR/core/orphan_prefs.sh"
+    # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/homebrew_share.sh" ] && . "$MEISTER_LIB_DIR/core/homebrew_share.sh"
     # shellcheck source=/dev/null
     [ -f "$MEISTER_LIB_DIR/core/git_push_policy.sh" ] && . "$MEISTER_LIB_DIR/core/git_push_policy.sh"
@@ -546,7 +548,6 @@ ICLOUD_GHOST_DIRS_CLEAN=true       # Remove empty ghost folders in HOME
 ICLOUD_STUBS_SCAN=false            # heavy find — --deep
 ICLOUD_STUBS_DELETE=false          # Auto-delete corrupt stubs (default: off, safety)
 ICLOUD_RESTART_BIRD=true           # bird-Daemon neustartingn at Problemen
-ICLOUD_ORPHAN_CONTAINERS_WARN=true # Report orphaned CloudKit containers
 
 # Docs Order check v5.21 (automatic on every run if root exists)
 TM_MONITOR_ENABLED=true           # false: ignore Time Machine in every automatic profile/report
@@ -562,7 +563,6 @@ DOCS_ORDER_DATALESS_WARN_GB=5      # WARN when more than X GB exist only in iClo
 SELFHEAL_APPSTORE_OPEN=false       # Open App Store on missing login
 SELFHEAL_FDA_OPEN=true             # Open privacy settings for FDA
 SELFHEAL_ORPHAN_PREFS=true         # Backup + delete orphaned preferences
-SELFHEAL_ICLOUD_CONTAINERS=false   # --deep / weekly
 SELFHEAL_GIT_AUTOCOMMIT=false      # safer daily default
 SELFHEAL_PERF_AUTO=true            # Auto-apply performance optimizations
 
@@ -2203,7 +2203,7 @@ module_homebrew() {
 
     local cask_timeout="${BREW_CASK_TIMEOUT_SEC:-${BREW_PKG_TIMEOUT_SEC:-180}}"
     local cask_out=""
-    local -a cask_names=()
+    local -a cask_names=() sudo_skipped=()
     if [ -n "$filtered_casks" ]; then
         if command -v brew_cask_tokens >/dev/null 2>&1; then
             while IFS= read -r tok; do
@@ -2234,7 +2234,20 @@ module_homebrew() {
         # there's no TTY (LaunchAgent runs); those casks are picked up next
         # interactive run instead of dumping raw brew/sudo errors into the log.
         if [ "${#cask_names[@]}" -gt 0 ] && command -v ensure_sudo >/dev/null 2>&1; then
-            ensure_sudo "brew cask upgrade" 2>/dev/null || log WARN "   No sudo ticket — casks needing admin rights (root-owned apps) will be skipped this run"
+            if ! ensure_sudo "brew cask upgrade" 2>/dev/null; then
+                log WARN "   No sudo ticket — casks needing admin rights are skipped this run"
+                local -a unprivileged=()
+                for tok in "${cask_names[@]}"; do
+                    if brew_cask_needs_sudo "$tok"; then
+                        sudo_skipped+=("$tok")
+                    else
+                        unprivileged+=("$tok")
+                    fi
+                done
+                cask_names=("${unprivileged[@]}")
+                [ "${#sudo_skipped[@]}" -eq 0 ] ||
+                    report_add WARN "Homebrew: ${sudo_skipped[*]} need admin rights; run MeisterAI in a terminal to update"
+            fi
         fi
         brew_upgrade_each cask "$cask_timeout" "${cask_names[@]}"
         local cask_rc=$?
@@ -2286,6 +2299,7 @@ module_homebrew() {
                 log STEP "   $name remains outdated (explicitly skipped by cask policy)"
                 continue
             fi
+            case " ${sudo_skipped[*]} " in *" $name "*) continue ;; esac   # already reported
             if brew info --cask "$name" 2>&1 | grep -qE 'deprecated!|disabled!'; then
                 dead_casks+="$line"$'\n'
             else
@@ -2334,7 +2348,7 @@ module_homebrew() {
     if echo "$doctor_output" | grep -q "ready to brew"; then
         log INFO "   Homebrew ist healthy"
     else
-        local warn_count=$(echo "$doctor_output" | grep -c "Warning" 2>/dev/null || echo 0)
+        local warn_count=$(echo "$doctor_output" | grep -c "Warning" 2>/dev/null || true)
         log WARN "   brew doctor: ${warn_count} Warnings"
         echo "$doctor_output" | grep "Warning" | head -5 | while IFS= read -r line; do
             log STEP "     $line"
@@ -2383,7 +2397,7 @@ module_homebrew() {
                 log FIX "   Homebrew healthy after auto-fix!"
                 report_add FIX "brew doctor: All Warnings behoben"
             else
-                local warn_remain=$(echo "$doctor_recheck" | grep -c "Warning" 2>/dev/null || echo 0)
+                local warn_remain=$(echo "$doctor_recheck" | grep -c "Warning" 2>/dev/null || true)
                 if [ "$warn_remain" -lt "$warn_count" ]; then
                     log FIX "   ${warn_count} -> ${warn_remain} Warnings reduziert"
                     report_add FIX "brew doctor: ${warn_count} -> ${warn_remain} Warnings"
@@ -2444,8 +2458,12 @@ module_mas() {
             return 0
         fi
         log INFO "   Installiere Updates (timeout ${MAS_UPGRADE_TIMEOUT_SEC:-900}s)..."
-        if run_verbose mas_upgrade_bounded; then
+        local mas_rc=0
+        run_verbose mas_upgrade_bounded || mas_rc=$?
+        if [ "$mas_rc" -eq 0 ]; then
             report_add FIX "Updated $count App Store Apps"
+        elif [ "$mas_rc" -eq 70 ]; then
+            report_add WARN "$count App Store updates pending: macOS blocks mas (mas-cli/mas#1375). Install them in the App Store: open macappstore://showUpdatesPage"
         else
             report_add ERROR "MAS Upgrade failed or timed out"
         fi
@@ -2830,7 +2848,7 @@ firewall_state() {
 xprotect_recent_activity() {
     local output
     output=$(timeout 15 /usr/bin/log show --predicate 'subsystem == "com.apple.XProtectFramework"' --last 24h --style compact 2>/dev/null) || return 2
-    printf '%s\n' "$output" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:'
+    grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:' <<< "$output"
 }
 
 module_xprotect() {
@@ -3322,15 +3340,15 @@ module_system() {
         log INFO "   macOS is up to date"
         report_add SUCCESS "macOS is up to date"
     else
-        local update_count=$(echo "$sysup" | grep -c "^\*" 2>/dev/null || echo "?")
+        local update_count=$(echo "$sysup" | grep -c "^\*" 2>/dev/null || true)
         log WARN "   ${update_count} macOS Updates available:"
         echo "$sysup" | grep "^\*\|Label\|Title" | while IFS= read -r line; do
             log STEP "     $line"
         done
 
         # Fix #26: Auto-install recommended updates (no restart)
-        local has_restart=$(echo "$sysup" | grep -ci "restart" 2>/dev/null || echo 0)
-        local has_recommended=$(echo "$sysup" | grep -ci "Recommended: YES" 2>/dev/null || echo 0)
+        local has_restart=$(echo "$sysup" | grep -ci "restart" 2>/dev/null || true)
+        local has_recommended=$(echo "$sysup" | grep -ci "Recommended: YES" 2>/dev/null || true)
 
         if [ "$has_recommended" -gt 0 ] && [ "$has_restart" -eq 0 ] && $NEEDS_SUDO; then
             log INFO "   Installing recommended updates (no restart needed)..."
@@ -3482,26 +3500,15 @@ module_deepclean() {
     local orphan_count=0
     local installed_ids_file=$(mktemp)
     local orphan_list_file=$(mktemp)
-    # All installeden Bundle-IDs in EINEM mdfind+mdls Aufruf sammeln
-    mdfind "kMDItemContentType == 'com.apple.application-bundle'" 2>/dev/null | \
-        xargs mdls -name kMDItemCFBundleIdentifier 2>/dev/null | \
-        awk -F'"' '/kMDItemCFBundleIdentifier/ && $2 != "" {print $2}' | \
-        sort -u > "$installed_ids_file"
-    for plist in "$HOME/Library/Preferences"/*.plist; do
-        [ ! -f "$plist" ] && continue
-        local bundle_id=$(basename "$plist" .plist)
-        # Skip system prefs and Apple-owned
-        [[ "$bundle_id" == com.apple.* ]] && continue
-        [[ "$bundle_id" == Apple.* ]] && continue
-        [[ "$bundle_id" == loginwindow ]] && continue
-        [[ "$bundle_id" == com.meister* ]] && continue
-        # Fix #85: Checkingn gegen gecachte Bundle-ID-Liste (grep instead of mdfind pro Plist)
-        if ! grep -qxF "$bundle_id" "$installed_ids_file" 2>/dev/null; then
+    installed_bundle_ids > "$installed_ids_file"
+    if orphan_prefs_list "$HOME/Library/Preferences" "$installed_ids_file" > "$orphan_list_file"; then
+        while IFS= read -r plist; do
             orphan_count=$((orphan_count + 1))
-            echo "$plist" >> "$orphan_list_file"
-            [ "$orphan_count" -le 50 ] && log STEP "     Orphan: $bundle_id"
-        fi
-    done
+            [ "$orphan_count" -le 50 ] && log STEP "     Orphan: $(basename "$plist" .plist)"
+        done < "$orphan_list_file"
+    else
+        log WARN "   Installed-app list incomplete (Spotlight); preferences left untouched"
+    fi
     rm -f "$installed_ids_file"
     if [ "$orphan_count" -gt 0 ]; then
         log INFO "   ${orphan_count} orphaned Preferences found"
@@ -3876,6 +3883,7 @@ module_spotlight_fix() {
             /System/Volumes/iSCPreboot|/System/Volumes/iSCPreboot/*) continue ;;
             /System/Volumes/Hardware|/System/Volumes/Hardware/*)     continue ;;
             /System/Volumes/Data|/System/Volumes/Data/*)             continue ;;
+            /System/Developer|/System/Developer/*)                   continue ;;
             /Library/Developer/CoreSimulator|/Library/Developer/CoreSimulator/*) continue ;;
             /Volumes/Recovery|/Volumes/Recovery/*)                  continue ;;
             /System/Volumes/Recovery|/System/Volumes/Recovery/*)    continue ;;
@@ -3970,7 +3978,7 @@ module_spotlight_fix() {
     log STEP "   [5/5] Spotlight-Exclusions Audit..."
     local excl_list=$(defaults read /.Spotlight-V100/VolumeConfiguration Exclusions 2>/dev/null)
     if [ -n "$excl_list" ]; then
-        local excl_count=$(echo "$excl_list" | grep -c '"' 2>/dev/null || echo 0)
+        local excl_count=$(echo "$excl_list" | grep -c '"' 2>/dev/null || true)
         log STEP "   ${excl_count} Pfade von Spotlight fromgeschlossen"
     fi
 
@@ -3999,9 +4007,9 @@ module_icloud_fix() {
     local warns=0
     local icloud_dir="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
 
-    # ── [1/6] Ghost folders in HOME ──
+    # ── [1/5] Ghost folders in HOME ──
     if $ICLOUD_GHOST_DIRS_CLEAN; then
-        log STEP "   [1/6] Ghost folders in HOME..."
+        log STEP "   [1/5] Ghost folders in HOME..."
         local ghost_count=0
         local ghost_list=""
         # Bekannte Folder die in HOME NICHT sein sollten (leere iCloud-Ghosts)
@@ -4033,12 +4041,12 @@ module_icloud_fix() {
             log STEP "   No ghost folders"
         fi
     else
-        log STEP "   [1/6] Ghost folders: skipped (Config)"
+        log STEP "   [1/5] Ghost folders: skipped (Config)"
     fi
 
-    # ── [2/6] Detect corrupt iCloud stubs ──
+    # ── [2/5] Detect corrupt iCloud stubs ──
     if $ICLOUD_STUBS_SCAN; then
-        log STEP "   [2/6] Corrupt iCloud stubs..."
+        log STEP "   [2/5] Corrupt iCloud stubs..."
         local stub_count=0
         # Scan-Pfade: Documents, Desktop, iCloud Drive
         local scan_paths="$HOME/Documents $HOME/Desktop"
@@ -4077,11 +4085,11 @@ module_icloud_fix() {
             log STEP "   No corrupt stubs"
         fi
     else
-        log STEP "   [2/6] Stubs-Scan: skipped (Config)"
+        log STEP "   [2/5] Stubs-Scan: skipped (Config)"
     fi
 
-    # ── [3/6] bird (iCloud-Daemon) Status ──
-    log STEP "   [3/6] bird-Daemon Status..."
+    # ── [3/5] bird (iCloud-Daemon) Status ──
+    log STEP "   [3/5] bird-Daemon Status..."
     local bird_cpu=$(ps -eo %cpu,comm 2>/dev/null | awk '/\/bird$/ {printf "%d", $1}')
     local bird_mem=$(ps -eo %mem,comm 2>/dev/null | awk '/\/bird$/ {printf "%.1f", $1}')
     local bird_pid=$(pgrep -x bird 2>/dev/null | head -1)
@@ -4115,9 +4123,9 @@ module_icloud_fix() {
         warns=$((warns + 1))
     fi
 
-    # ── [4/6] iCloud Drive Storage ──
+    # ── [4/5] iCloud Drive Storage ──
     # Fix #139: Timeout for du/find on iCloud (fileproviderd can hang)
-    log STEP "   [4/6] iCloud Drive Storage..."
+    log STEP "   [4/5] iCloud Drive Storage..."
     if [ -d "$icloud_dir" ]; then
         local icloud_size=$(timeout 10 du -sm "$icloud_dir" 2>/dev/null | awk '{print $1}')
         if [ $? -eq 124 ] || [ -z "$icloud_size" ]; then
@@ -4138,78 +4146,8 @@ module_icloud_fix() {
         log STEP "   iCloud Drive path not present"
     fi
 
-    # ── [5/6] Orphaned CloudKit-Container ──
-    if $ICLOUD_ORPHAN_CONTAINERS_WARN; then
-        log STEP "   [5/6] Orphaned CloudKit-Container..."
-        local orphan_containers=0
-        local orphan_size_total=0
-        local mobile_docs="$HOME/Library/Mobile Documents"
-        if [ -d "$mobile_docs" ]; then
-            # Batch: All Bundle-IDs einmal sammeln (spart ~50 mdfind-Forks)
-            local installed_ids_file=$(mktemp)
-            timeout 15 mdfind "kMDItemContentType == 'com.apple.application-bundle'" 2>/dev/null | \
-                xargs mdls -name kMDItemCFBundleIdentifier 2>/dev/null | \
-                awk -F'"' '/kMDItemCFBundleIdentifier/ && $2 != "" {print $2}' | \
-                sort -u > "$installed_ids_file"
-
-            while IFS= read -r container; do
-                [ -z "$container" ] && continue
-                local cname=$(basename "$container")
-                # Skip Apple-owned containers and system folders
-                [ "$cname" = "com~apple~CloudDocs" ] && continue
-                [[ "$cname" == com~apple~* ]] && continue
-                [ "$cname" = ".Trash" ] && continue
-                # Container-Bundle-ID rekonstruieren (~ → .)
-                local bundle_id=$(echo "$cname" | tr '~' '.')
-                # Checkingn gegen gecachte Bundle-ID-Liste (grep instead of mdfind)
-                if ! grep -qxF "$bundle_id" "$installed_ids_file" 2>/dev/null; then
-                    # Checkingn ob Container Daten enthaelt
-                    local container_size=$(timeout 5 du -sm "$container" 2>/dev/null | awk '{print $1}')
-                    [ -z "$container_size" ] && container_size=0
-                    if [ "$container_size" -gt 0 ]; then
-                        orphan_containers=$((orphan_containers + 1))
-                        orphan_size_total=$((orphan_size_total + container_size))
-                        [ "$orphan_containers" -le 10 ] && log STEP "     Orphaned: ${cname} (${container_size} MB)"
-                    fi
-                fi
-            done < <(find "$mobile_docs" -maxdepth 1 -type d -mindepth 1 2>/dev/null)
-
-            if [ "$orphan_containers" -gt 0 ]; then
-                log WARN "   ${orphan_containers} orphaned CloudKit-Container (~${orphan_size_total} MB)"
-                # Fix #145: Always-on self-healing - always delete orphaned containers (no size limit)
-                if $SELFHEAL_ICLOUD_CONTAINERS && ! $DRY_RUN; then
-                    local cleaned_containers=0
-                    while IFS= read -r container; do
-                        [ -z "$container" ] && continue
-                        local cname=$(basename "$container")
-                        [ "$cname" = "com~apple~CloudDocs" ] && continue
-                        [[ "$cname" == com~apple~* ]] && continue
-                        [ "$cname" = ".Trash" ] && continue
-                        local bundle_id=$(echo "$cname" | tr '~' '.')
-                        if ! grep -qxF "$bundle_id" "$installed_ids_file" 2>/dev/null; then
-                            local cs=$(timeout 5 du -sm "$container" 2>/dev/null | awk '{print $1}')
-                            if [ "${cs:-0}" -gt 0 ]; then
-                                rm -rf "$container" 2>/dev/null && cleaned_containers=$((cleaned_containers + 1))
-                                log FIX "     Deleted: ${cname} (${cs} MB)"
-                            fi
-                        fi
-                    done < <(find "$mobile_docs" -maxdepth 1 -type d -mindepth 1 2>/dev/null)
-                    [ "$cleaned_containers" -gt 0 ] && report_add FIX "iCloud: ${cleaned_containers} orphaned Container deleted (~${orphan_size_total} MB)"
-                else
-                    log INFO "   iCloud: ${orphan_containers} orphaned Container (~${orphan_size_total} MB)"
-                fi
-                warns=$((warns + 1))
-            else
-                log STEP "   No orphaned containers"
-            fi
-            rm -f "$installed_ids_file"
-        fi
-    else
-        log STEP "   [5/6] CloudKit-Container: skipped (Config)"
-    fi
-
-    # ── [6/6] Pending Sync + Stuck Downloads ──
-    log STEP "   [6/6] Sync-Status..."
+    # ── [5/5] Pending Sync + Stuck Downloads ──
+    log STEP "   [5/5] Sync-Status..."
     local brctl_avail=false
     command_exists brctl && brctl_avail=true
 
@@ -4219,8 +4157,8 @@ module_icloud_fix() {
         sync_status=$(timeout 15 brctl status 2>/dev/null | head -50)
         # ANSI-Codes from brctl-Output entfernen (verursachen Zaehl-Error)
         local clean_sync=$(echo "$sync_status" | sed $'s/\x1b\\[[0-9;]*m//g')
-        local needs_sync_count=$(echo "$clean_sync" | grep -c "needs-sync" 2>/dev/null || echo 0)
-        local sync_disabled_count=$(echo "$clean_sync" | grep -c "SYNC DISABLED" 2>/dev/null || echo 0)
+        local needs_sync_count=$(echo "$clean_sync" | grep -c "needs-sync" 2>/dev/null || true)
+        local sync_disabled_count=$(echo "$clean_sync" | grep -c "SYNC DISABLED" 2>/dev/null || true)
 
         if [ "${needs_sync_count:-0}" -gt 5 ]; then
             log WARN "   ${needs_sync_count} containers waiting for sync"
@@ -7357,7 +7295,7 @@ if [ "${1:-}" = "startup" ]; then
     echo ""
 
     total_user=$(ls ~/Library/LaunchAgents/*.plist 2>/dev/null | wc -l | tr -d ' ')
-    total_sys=$(ls /Library/LaunchAgents/*.plist /Library/LaunchDaemons/*.plist 2>/dev/null | grep -cv 'com.apple' || echo 0)
+    total_sys=$(ls /Library/LaunchAgents/*.plist /Library/LaunchDaemons/*.plist 2>/dev/null | grep -cv 'com.apple' || true)
     echo "  Summary: $total_user user agents, $total_sys third-party system agents/daemons"
     exit 0
 fi
@@ -9796,7 +9734,7 @@ CLIPEOF
             printf '%s' "$_C_CUR" > "$_C_HIST.last"; chmod 600 "$_C_HIST.last"
             { printf '\x1e----MEISTERCLIP----\n'; printf '%s\n' "$_C_CUR"; } >> "$_C_HIST"
             # keep last 200 entries
-            _C_N=$(grep -c $'\x1e----MEISTERCLIP----' "$_C_HIST" 2>/dev/null || echo 0)
+            _C_N=$(grep -c $'\x1e----MEISTERCLIP----' "$_C_HIST" 2>/dev/null || true)
             if [ "${_C_N:-0}" -gt 200 ]; then
                 awk -v RS="$(printf '\x1e')----MEISTERCLIP----\n" -v keep=200 \
                     'NR>1 {a[NR]=$0} END {for (i=NR-keep+1; i<=NR; i++) printf "\x1e----MEISTERCLIP----\n%s", a[i]}' \
@@ -10776,7 +10714,6 @@ apply_run_profile() {
             ICLOUD_FIX_ENABLED=false
             ICLOUD_STUBS_SCAN=false
             DOCS_ORDER_DATALESS_SCAN=false
-            SELFHEAL_ICLOUD_CONTAINERS=false
             SECURITY_PERSISTENCE_AUDIT=false
             SECURITY_TCC_AUDIT=false
             CLEAN_DOCKER=false
@@ -10794,7 +10731,6 @@ apply_run_profile() {
             ICLOUD_GHOST_DIRS_CLEAN=true
             DOCS_ORDER_ENABLED=true
             DOCS_ORDER_DATALESS_SCAN=true
-            SELFHEAL_ICLOUD_CONTAINERS=true
             SECURITY_PERSISTENCE_AUDIT=true
             SECURITY_TCC_AUDIT=true
             CLEAN_DOCKER=true
@@ -10813,7 +10749,6 @@ apply_run_profile() {
             ICLOUD_FIX_ENABLED=true
             ICLOUD_STUBS_SCAN=true
             DOCS_ORDER_DATALESS_SCAN=true
-            SELFHEAL_ICLOUD_CONTAINERS=true
             SECURITY_PERSISTENCE_AUDIT=true
             SECURITY_TCC_AUDIT=true
             CLEAN_DOCKER=true
