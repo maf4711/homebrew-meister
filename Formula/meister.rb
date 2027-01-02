@@ -1,10 +1,10 @@
 class Meister < Formula
   desc "macOS Maintenance, Self-Healing & Dotfiles Sync (meister + MeisterAI)"
   homepage "https://github.com/maf4711/homebrew-meister"
-  url "https://github.com/maf4711/homebrew-meister/archive/refs/tags/v6.52.tar.gz"
-  sha256 "30afddf8e50c4247eeb495acb265e9ca138ce98a05b8c260ce7368d9613776b2"
+  url "https://github.com/maf4711/homebrew-meister/archive/refs/tags/v6.54.tar.gz"
+  sha256 "0e28d6d6e83fb3df2fe008f6f6811a2839c1fc8e60c2f1da954838953a757ec5"
   license "GPL-3.0-only"
-  version "6.52"
+  version "6.54"
 
   depends_on :macos
   depends_on "node"
