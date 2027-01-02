@@ -100,10 +100,9 @@ EOF
 cask_json() { printf '{"casks":[{"artifacts":[%s]}]}' "$1"; }
 
 @test "casks that need sudo are recognised" {
-  for a in '{"pkg":["x.pkg"]}' '{"uninstall":[{"launchctl":"a.b"}]}' '{"uninstall":[{"pkgutil":"a.b"}]}' '{"app":["Foreign.app"]}'; do
+  BREW_APPDIR=/   # /usr belongs to root on macOS and Linux
+  for a in '{"pkg":["x.pkg"]}' '{"uninstall":[{"launchctl":"a.b"}]}' '{"uninstall":[{"pkgutil":"a.b"}]}' '{"app":["usr"]}'; do
     brew() { cask_json "$a"; }
-    BREW_APPDIR=/System/Applications
-    [ "$a" != '{"app":["Foreign.app"]}' ] || { brew() { cask_json '{"app":["Calculator.app"]}'; }; }
     brew_cask_needs_sudo x
   done
 }
